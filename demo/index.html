@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Metro Strategies — Demo</title>
+  <link href="https://fonts.googleapis.com/css2?family=Pacifico&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../styles/demo.css?t=20260703">
+  <style>
+    /* 关键CSS内联避免首屏闪烁 */
+    *{margin:0;padding:0;box-sizing:border-box}
+    html,body{width:100%;height:100%;overflow:hidden;background:#1c1c1c}
+    .metro-background{position:fixed;top:0;left:0;width:100%;height:100%}
+    .home{position:fixed;top:0;left:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;padding:0 0 4rem 0;z-index:2}
+    .about{text-align:left;opacity:0;animation:fadeIn 1s ease forwards .3s;position:relative;padding:1.5rem 0;margin-left:max(1.5rem,8vw)}
+    .about h1{font-family:Pacifico,cursive;font-size:1.75rem;font-weight:500;margin-bottom:1rem;color:#fff;position:relative;z-index:1}
+    .overlay-gradient{position:fixed;top:0;left:0;width:100%;height:100%;z-index:1;pointer-events:none;background:radial-gradient(ellipse at center,transparent 0%,rgba(0,0,0,.12) 45%,rgba(0,0,0,.25) 100%)}
+    .about-bg{position:absolute;top:0;left:0;right:0;bottom:0;z-index:-1;background:radial-gradient(ellipse at center,rgba(0,0,0,.5) 0%,rgba(0,0,0,.3) 50%,transparent 70%);border-radius:8px;pointer-events:none}
+    @keyframes fadeIn{to{opacity:1}}
+  </style>
+</head>
+<body>
+  <div class="metro-background" id="metroBackground"></div>
+  <div class="overlay-gradient"></div>
+
+  <main class="home">
+    <div class="about">
+      <div class="about-bg"></div>
+      <h1>Metro Strategies Demo</h1>
+      <div class="subtitle">
+        Flip · Selection · Layout
+      </div>
+    </div>
+  </main>
+
+  <script type="module">
+    // ============================================================
+    // Metro Strategies — 综合演示入口
+    // 展示三个模块协同工作：排布 → 选片 → 翻转
+    // ============================================================
+
+    import { calcGrid, placeTiles, buildTilesDOM, createOccupiedGrid } from '../src/layout-strategies.js';
+    import { pickPhoto, probeAllOrientations, refreshTilePhotos } from '../src/selection-strategies.js';
+    import { assignStaggerPhases, animateSingleFlip, randomFlipDirection } from '../src/flip-strategies.js';
+
+    // ---- 配置 ----
+    const OSS_BASE = 'https://abp2lgallery.oss-cn-hangzhou.aliyuncs.com';
+    const THUMB_SIZE = 400;
+    const PHOTOS_URL = 'https://abp2lgallery.oss-cn-hangzhou.aliyuncs.com/photos.json';
+
+    const container = document.getElementById('metroBackground');
+    const tileCurrentPhotos = new WeakMap();
+
+    function toUrl(filename, thumb) {
+      if (filename.startsWith('http')) return filename;
+      const encoded = filename.replace(/ /g, '%20').replace(/\(/g, '%28').replace(/\)/g, '%29');
+      const base = `${OSS_BASE}/assets/${encoded}`;
+      return thumb ? `${base}?x-oss-process=image/resize,w_${thumb}` : base;
+    }
+
+    // ---- 主流程 ----
+    fetch(`${PHOTOS_URL}?t=${Date.now()}`)
+      .then((res) => res.json())
+      .then(async (photos) => {
+        // Step 1: 探测方向
+        const { orientation: photoOrientation, ratio: photoRatio } = await probeAllOrientations(photos, toUrl);
+
+        // 初始化状态
+        const photoUsage = {};
+        photos.forEach((p) => (photoUsage[p] = 0));
+        const placementHistory = [];
+
+        // Step 2: 渲染
+        render();
+
+        // Step 3: 响应式重排
+        let resizeTimer;
+        window.addEventListener('resize', () => {
+          clearTimeout(resizeTimer);
+          resizeTimer = setTimeout(() => {
+            container.innerHTML = '';
+            render();
+          }, 400);
+        });
+
+        // ---- 渲染函数 ----
+        function render() {
+          const grid = calcGrid(window.innerWidth, window.innerHeight);
+
+          // 配置 grid CSS
+          container.style.gap = '0px';
+          container.style.padding = '0px';
+          container.style.gridTemplateColumns = `repeat(${grid.cols}, ${grid.tileSize}px)`;
+          container.style.gridAutoRows = `${grid.tileSize}px`;
+          container.style.alignContent = 'start';
+          container.style.justifyContent = 'start';
+
+          // 排布（使用 selection strategies）
+          const { tileData, occupied } = placeTiles(grid, (r, c, w, h, frontPhoto) => {
+            return pickPhoto({
+              r, c, w, h, frontPhoto,
+              photoNames: photos,
+              photoOrientation,
+              photoRatio,
+              photoUsage,
+              placementHistory,
+              grid,
+              occupied,
+              tileCurrentPhotos,
+            });
+          });
+
+          // 交错启动阶段
+          const staggerPhases = assignStaggerPhases(tileData.length);
+          const batchFlips = [];
+          const frontLoadPromises = [];
+
+          // 图片懒加载观察器
+          const loadQueue = [];
+          const CONCURRENT = 8;
+
+          function loadImage(img) {
+            return new Promise((resolve) => {
+              img.src = img.dataset.src;
+              img.onload = () => { img.classList.add('loaded'); resolve(); };
+              img.onerror = () => { img.classList.add('loaded'); resolve(); };
+            });
+          }
+
+          function processQueue() {
+            const batch = loadQueue.splice(0, CONCURRENT);
+            if (batch.length === 0) return;
+            Promise.all(batch.map((fn) => fn())).then(processQueue);
+          }
+
+          const imageObserver = new IntersectionObserver(
+            (entries) => {
+              entries.forEach((entry) => {
+                if (entry.isIntersecting) {
+                  const img = entry.target;
+                  loadQueue.push(() => loadImage(img));
+                  imageObserver.unobserve(img);
+                  if (loadQueue.length === 1) processQueue();
+                }
+              });
+            },
+            { rootMargin: '200px 0px', threshold: 0.01 }
+          );
+
+          // 分片构建 DOM
+          buildTilesDOM(container, tileData, grid, occupied, {
+            BATCH_SIZE: 30,
+            toUrl,
+            thumbSize: THUMB_SIZE,
+            imageObserver,
+            frontLoadPromises,
+            batchFlips,
+            staggerPhases,
+          }).then(() => {
+            // 所有 DOM 就绪 + 正面图片加载完成后启动翻转
+            Promise.all(frontLoadPromises).then(() => {
+              batchFlips.forEach(({ inner, flipDirection: dir, staggerDelay, frontImg, backImg, thumbSize: ts, td }) => {
+                animateSingleFlip(inner, dir, true, staggerDelay, () => {
+                  refreshTilePhotos({
+                    r: td.r, c: td.c, w: td.w, h: td.h,
+                    photoNames: photos,
+                    photoOrientation,
+                    photoRatio,
+                    photoUsage,
+                    placementHistory,
+                    grid,
+                    occupied,
+                    tileCurrentPhotos,
+                    inner,
+                    frontImg,
+                    backImg,
+                    toUrl,
+                    thumbSize: ts || THUMB_SIZE,
+                  });
+                });
+              });
+            });
+          });
+        }
+      });
+  </script>
+</body>
+</html>

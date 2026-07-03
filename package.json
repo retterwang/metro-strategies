@@ -1,0 +1,13 @@
+{
+  "name": "metro-strategies",
+  "version": "1.0.0",
+  "description": "Extracted photo flip, selection, and layout strategies from metro.abetterplace2.live",
+  "type": "module",
+  "main": "src/layout-strategies.js",
+  "scripts": {
+    "start": "npx serve .",
+    "demo": "npx serve ."
+  },
+  "keywords": ["metro", "photography", "mosaic", "grid-layout", "3d-flip", "animation"],
+  "license": "MIT"
+}

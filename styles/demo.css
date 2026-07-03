@@ -1,0 +1,177 @@
+/* Metro Strategies - Demo 页面样式 */
+
+:root {
+  --color-bg: #1c1c1c;
+  --color-text: #ffffff;
+  --color-text-light: #cccccc;
+  --color-text-muted: #888888;
+  --color-accent: #e74c3c;
+  --font-display: 'Pacifico', cursive;
+  --font-body: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Metro Background Grid */
+.metro-background {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  gap: 0;
+  z-index: 0;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to top right, rgba(0,0,0,0.7), rgba(0,0,0,1));
+  mask-image: linear-gradient(to top right, rgba(0,0,0,0.7), rgba(0,0,0,1));
+}
+
+.metro-tile {
+  position: relative;
+  overflow: hidden;
+  background: #000000;
+  perspective: 800px;
+}
+
+.metro-tile-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  will-change: transform;
+  transform: translateZ(0);
+}
+
+.metro-tile-front,
+.metro-tile-back {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+
+.metro-tile-back {
+  transform: rotateY(180deg);
+}
+
+.metro-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.metro-tile img.loaded {
+  opacity: 1;
+}
+
+/* Loading animation */
+.metro-background::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: radial-gradient(circle at 50% 50%, #2a2a2a, #1c1c1c);
+  animation: loadBreathe 2s ease-in-out infinite;
+  z-index: -1;
+}
+
+@keyframes loadBreathe {
+  0%, 100% { opacity: 0.6; }
+  50% { opacity: 1; }
+}
+
+/* Overlay */
+.overlay-gradient {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 0%, rgba(0,0,0,0.12) 45%, rgba(0,0,0,0.25) 100%);
+}
+
+/* Home Content */
+.home {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: 0 0 4rem 0;
+  z-index: 2;
+}
+
+.about {
+  text-align: left;
+  margin-left: max(1.5rem, 8vw);
+  opacity: 0;
+  animation: fadeIn 1s ease forwards 0.3s;
+  position: relative;
+  padding: 1.5rem 0;
+  border-radius: 8px;
+}
+
+.about-bg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: -1;
+  background: radial-gradient(ellipse at center, rgba(0,0,0,0.5) 0%, rgba(0,0,0,0.3) 50%, transparent 70%);
+  border-radius: 8px;
+  pointer-events: none;
+}
+
+.about h1 {
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  font-weight: 500;
+  margin-bottom: 1rem;
+  letter-spacing: -0.02em;
+  position: relative;
+  z-index: 1;
+}
+
+.about .subtitle {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+  font-family: 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif;
+  position: relative;
+  z-index: 1;
+}
+
+@keyframes fadeIn {
+  to { opacity: 1; }
+}
