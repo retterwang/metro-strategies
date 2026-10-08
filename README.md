@@ -1,64 +1,85 @@
 # Metro Strategies
 
-从 [metro.abetterplace2.live](https://metro.abetterplace2.live) 摄影马赛克项目中提取的三种核心策略模块，以解耦的 JavaScript 模块形式提供。
+English | [简体中文](README.zh-CN.md)
 
-## 模块
+Three core strategy modules extracted from the [metro.abetterplace2.live](https://metro.abetterplace2.live)
+photo-mosaic project, published as decoupled, dependency-free JavaScript modules.
 
-| 模块 | 文件 | 说明 |
-|------|------|------|
-| **翻转策略** | `src/flip-strategies.js` | 磁贴 3D 翻转动画 — 4 种翻转方向、Web Animations API 连续循环、交错启动、照片刷新周期 |
-| **随机策略** | `src/selection-strategies.js` | 照片选择与去重算法 — 邻域排除、形状匹配、全局使用量评分、排布历史评分、降级兜底策略 |
-| **排布策略** | `src/layout-strategies.js` | 网格布局与磁贴排布 — 自适应网格计算、加权随机形状池、贪心填充、分片 DOM 构建、响应式重排 |
+The project they come from fills a viewport with a self-rearranging grid of photo tiles that
+flip in 3D and swap in new photos indefinitely. The interesting parts are not the DOM plumbing
+but three reusable policies: *how tiles flip*, *which photo goes where*, and *how the grid is
+laid out*. Each is isolated here so it can be read, tested and reused on its own.
 
-## 用法
+## Modules
+
+| Module | File | Description |
+|--------|------|-------------|
+| **Flip strategies** | `src/flip-strategies.js` | 3D tile flip animation — four flip directions, continuous loops via the Web Animations API, staggered startup, photo refresh cycle |
+| **Selection strategies** | `src/selection-strategies.js` | Photo picking and de-duplication — neighbourhood exclusion, shape matching, global usage scoring, layout-history scoring, graceful degradation |
+| **Layout strategies** | `src/layout-strategies.js` | Grid layout and tile placement — adaptive grid maths, weighted random shape pool, greedy fill, chunked DOM construction, responsive re-layout |
+
+## Usage
 
 ```js
 import { createGrid, placeTiles } from './src/layout-strategies.js';
 import { pickPhoto } from './src/selection-strategies.js';
 import { startFlipCycle } from './src/flip-strategies.js';
 
-// 1. 计算网格
+// 1. Compute the grid
 const grid = createGrid(window.innerWidth, window.innerHeight);
 
-// 2. 排布磁贴
+// 2. Place the tiles
 const tiles = placeTiles(grid, photoList, photosMeta);
 
-// 3. 构建 DOM 并启动翻转
+// 3. Build the DOM and start flipping
 startFlipCycle(container, tiles, photosMeta);
 ```
 
-也可直接打开 `demo/index.html` 查看完整示例。
+Open `demo/index.html` for a complete, runnable example.
 
-## 策略详解
+## Strategy details
 
-### 翻转策略 (`flip-strategies.js`)
+### Flip strategies (`flip-strategies.js`)
 
-- **4 种翻转方向**: `autoFlipYRight`、`autoFlipYLeft`、`autoFlipXDown`、`autoFlipXUp`，每个磁贴随机选择
-- **Web Animations API**: 使用 `element.animate()` 实现平滑合成器动画，无需 CSS `@keyframes`
-- **交错启动**: 三阶段分布（Phase 1: ~20% 立即启动, Phase 2: ~40% 1~3s 内, Phase 3: ~40% 3~12s 后），Fisher-Yates 随机打乱
-- **连续循环**: 每轮翻转完成后通过 `anim.finished` + `requestAnimationFrame` 无缝衔接下一轮
-- **照片刷新**: 翻转回正面后预加载并替换为新照片，避免空白帧
+- **Four flip directions** — `autoFlipYRight`, `autoFlipYLeft`, `autoFlipXDown`, `autoFlipXUp`,
+  chosen at random per tile
+- **Web Animations API** — smooth compositor-driven animation via `element.animate()`;
+  no CSS `@keyframes` required
+- **Staggered startup** — three-phase distribution (Phase 1: ~20% start immediately,
+  Phase 2: ~40% within 1–3 s, Phase 3: ~40% after 3–12 s), shuffled with Fisher–Yates
+- **Continuous looping** — each round chains into the next through `anim.finished` plus
+  `requestAnimationFrame`
+- **Photo refresh** — the next photo is preloaded and swapped in once the tile lands back on
+  its front face, avoiding blank frames
 
-### 随机策略 (`selection-strategies.js`)
+### Selection strategies (`selection-strategies.js`)
 
-- **邻域排除**: 从所选位置四周（含对角线）的相邻磁贴中获取正/背照片，加入禁止列表
-- **形状匹配**: 2×1 横排磁贴仅接受宽高比 ≥ 4:3 的横向照片；1×1 和 2×2 接受所有方向
-- **全局使用量评分**: 每张照片在整个页面的使用次数，优先选最少使用的
-- **排布历史评分**: 同使用次数内优先选最久未排过的照片
-- **随机选择**: 从最低使用次数分组的前三分之一中随机选取，兼顾多样性与随机性
-- **降级兜底**: 无候选时先忽略方向匹配，最后随机返回
+- **Neighbourhood exclusion** — collects the front and back photos of the surrounding tiles
+  (diagonals included) into a block list
+- **Shape matching** — 2×1 horizontal tiles accept only landscape photos with an aspect ratio
+  of at least 4:3; 1×1 and 2×2 accept any orientation
+- **Global usage scoring** — prefers photos used least often across the whole page
+- **Layout-history scoring** — among equally-used photos, prefers the one that has gone
+  longest without appearing
+- **Random pick** — chooses randomly from the least-used third, balancing variety and randomness
+- **Graceful degradation** — falls back to ignoring orientation matching, then to a purely
+  random pick, when no candidate qualifies
 
-### 排布策略 (`layout-strategies.js`)
+### Layout strategies (`layout-strategies.js`)
 
-- **自适应网格**: 根据视口宽高计算 tileSize、列数和行数（+3 行确保底部无空洞）
-- **加权随机形状池**: 1×1 (wt:5)、2×1 (wt:3)、2×2 (wt:1)，无竖排
-- **贪心填充**: 从左到右、从上到下逐行填充，不留空洞
-- **分片 DOM**: 每批 30 个磁贴通过 `requestIdleCallback` 异步构建，首屏优先
-- **响应式重排**: resize 防抖后重建布局，保持已排照片方向缓存
+- **Adaptive grid** — derives `tileSize`, column count and row count from the viewport
+  dimensions (plus 3 extra rows so the bottom edge has no gap)
+- **Weighted random shape pool** — 1×1 (weight 5), 2×1 (weight 3), 2×2 (weight 1); no vertical
+  tiles
+- **Greedy fill** — fills left to right, top to bottom, leaving no holes
+- **Chunked DOM** — builds tiles in batches of 30 via `requestIdleCallback`, prioritising the
+  first screen
+- **Responsive re-layout** — rebuilds the layout on a debounced resize, keeping the existing
+  photo-orientation cache
 
-## 运行 Demo
+## Running the demo
 
-直接在浏览器打开 `demo/index.html`，或通过任意静态服务器：
+Open `demo/index.html` directly in a browser, or serve it over any static server:
 
 ```bash
 npx serve .
@@ -66,4 +87,4 @@ npx serve .
 
 ## License
 
-MIT
+MIT © Retter Wang
